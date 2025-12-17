@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Teal rounded square background matching MAPIX branding -->
+  <rect x="0" y="0" width="1024" height="1024" rx="200" ry="200" fill="#2D6B6B"/>
+  
+  <!-- White location pin icon -->
+  <g transform="translate(512, 480)">
+    <!-- Pin body - teardrop shape -->
+    <path d="M0 -280 
+             C-155 -280 -280 -155 -280 0 
+             C-280 100 -100 280 0 400 
+             C100 280 280 100 280 0 
+             C280 -155 155 -280 0 -280 Z" 
+          fill="#FFFFFF"/>
+    
+    <!-- Inner circle (teal) -->
+    <circle cx="0" cy="-20" r="110" fill="#2D6B6B"/>
+  </g>
+</svg>
+

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>MAPIX - Premium App Icon</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            padding: 40px 20px;
+        }
+        h1 { color: #fff; font-size: 2.5em; font-weight: 700; margin-bottom: 8px; }
+        .subtitle { color: #10B981; font-size: 1.1em; margin-bottom: 40px; opacity: 0.9; }
+        canvas {
+            border-radius: 28px;
+            box-shadow: 0 25px 80px rgba(16, 185, 129, 0.3);
+        }
+        button {
+            margin-top: 40px;
+            padding: 18px 48px;
+            font-size: 16px;
+            font-weight: 600;
+            background: linear-gradient(135deg, #10B981, #059669);
+            color: white;
+            border: none;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 40px rgba(16, 185, 129, 0.4);
+        }
+        .success { color: #10B981; margin-top: 20px; display: none; font-weight: 500; }
+        .previews { margin-top: 40px; display: flex; gap: 24px; align-items: flex-end; }
+        .preview { text-align: center; }
+        .preview canvas { border-radius: 16px; margin-bottom: 8px; }
+        .preview span { color: #64748B; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <h1>MAPIX</h1>
+    <p class="subtitle">Premium App Icon</p>
+    
+    <canvas id="canvas" width="1024" height="1024"></canvas>
+    
+    <button onclick="downloadPNG()">⬇️ Download Icon</button>
+    <p class="success" id="success">✓ Downloaded! Move to assets/icon/app_icon.png</p>
+    
+    <div class="previews">
+        <div class="preview">
+            <canvas id="p192" width="192" height="192"></canvas>
+            <span>192px</span>
+        </div>
+        <div class="preview">
+            <canvas id="p96" width="96" height="96"></canvas>
+            <span>96px</span>
+        </div>
+        <div class="preview">
+            <canvas id="p48" width="48" height="48"></canvas>
+            <span>48px</span>
+        </div>
+    </div>
+    
+    <script>
+        function draw(canvas, size) {
+            const ctx = canvas.getContext('2d');
+            const s = size / 1024;
+            ctx.scale(s, s);
+            
+            // Background gradient
+            const bg = ctx.createLinearGradient(0, 0, 1024, 1024);
+            bg.addColorStop(0, '#059669');
+            bg.addColorStop(0.5, '#10B981');
+            bg.addColorStop(1, '#34D399');
+            
+            // Rounded rect background
+            ctx.beginPath();
+            roundRect(ctx, 0, 0, 1024, 1024, 220);
+            ctx.fillStyle = bg;
+            ctx.fill();
+            
+            // Subtle pattern
+            ctx.fillStyle = 'rgba(255,255,255,0.04)';
+            for (let i = 0; i < 1024; i += 80) {
+                for (let j = 0; j < 1024; j += 80) {
+                    if ((i + j) % 160 === 0) {
+                        ctx.beginPath();
+                        ctx.arc(i + 40, j + 40, 25, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+            
+            // Shadow
+            ctx.shadowColor = 'rgba(0,0,0,0.25)';
+            ctx.shadowBlur = 50;
+            ctx.shadowOffsetY = 20;
+            
+            // Pin shape
+            const pinGrad = ctx.createLinearGradient(512, 120, 512, 720);
+            pinGrad.addColorStop(0, '#FFFFFF');
+            pinGrad.addColorStop(1, '#E0F2F1');
+            
+            ctx.beginPath();
+            ctx.moveTo(512, 720);
+            ctx.bezierCurveTo(512, 720, 280, 460, 280, 340);
+            ctx.bezierCurveTo(280, 190, 385, 120, 512, 120);
+            ctx.bezierCurveTo(639, 120, 744, 190, 744, 340);
+            ctx.bezierCurveTo(744, 460, 512, 720, 512, 720);
+            ctx.fillStyle = pinGrad;
+            ctx.fill();
+            
+            // Reset shadow
+            ctx.shadowColor = 'transparent';
+            
+            // Inner circle
+            const inner = ctx.createLinearGradient(512, 220, 512, 440);
+            inner.addColorStop(0, '#059669');
+            inner.addColorStop(1, '#10B981');
+            
+            ctx.beginPath();
+            ctx.arc(512, 330, 130, 0, Math.PI * 2);
+            ctx.fillStyle = inner;
+            ctx.fill();
+            
+            // Checkmark
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 28;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(445, 330);
+            ctx.lineTo(490, 380);
+            ctx.lineTo(585, 275);
+            ctx.stroke();
+            
+            // Decorative elements
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.beginPath();
+            ctx.arc(170, 170, 30, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.fillStyle = 'rgba(255,255,255,0.08)';
+            ctx.beginPath();
+            ctx.arc(860, 860, 45, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+        
+        function roundRect(ctx, x, y, w, h, r) {
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+        }
+        
+        function downloadPNG() {
+            const a = document.createElement('a');
+            a.download = 'app_icon.png';
+            a.href = document.getElementById('canvas').toDataURL('image/png');
+            a.click();
+            document.getElementById('success').style.display = 'block';
+        }
+        
+        draw(document.getElementById('canvas'), 1024);
+        draw(document.getElementById('p192'), 192);
+        draw(document.getElementById('p96'), 96);
+        draw(document.getElementById('p48'), 48);
+    </script>
+</body>
+</html>

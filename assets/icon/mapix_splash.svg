@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1152 1152" width="1152" height="1152">
+  <!-- Transparent background - the pin will be centered with safe margins for Android 12 circular mask -->
+  
+  <!-- Teal circle background -->
+  <circle cx="576" cy="576" r="480" fill="#2D6B6B"/>
+  
+  <!-- White location pin icon - scaled to fit within the circle -->
+  <g transform="translate(576, 540)">
+    <!-- Pin body - teardrop shape -->
+    <path d="M0 -224 
+             C-124 -224 -224 -124 -224 0 
+             C-224 80 -80 224 0 320 
+             C80 224 224 80 224 0 
+             C224 -124 124 -224 0 -224 Z" 
+          fill="#FFFFFF"/>
+    
+    <!-- Inner circle (teal) -->
+    <circle cx="0" cy="-16" r="88" fill="#2D6B6B"/>
+  </g>
+</svg>
+

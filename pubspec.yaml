@@ -1,0 +1,61 @@
+name: report_app
+description: "MAPIX - Smart City Reporting App"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  flutter_dropdown: ^1.0.0
+  flutter_dotenv: ^5.1.0
+  cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.10.3
+  image_picker: ^1.2.0
+  google_maps_flutter: ^2.14.0
+  geocoding: ^4.0.0
+  latlong2: ^0.9.1
+  flutter_map: ^8.2.2
+  fl_chart: ^1.1.1
+  timeago: ^3.7.1
+  share_plus: ^12.0.1
+  flutter_local_notifications: ^19.5.0
+  geolocator: ^14.0.2
+  speech_to_text: ^7.3.0
+  mailer: ^6.2.0
+  url_launcher: ^6.2.0
+  google_mlkit_image_labeling: ^0.12.0
+  flutter_image_compress: ^2.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
+  flutter_native_splash: ^2.4.4
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/mapix_icon.png"
+  adaptive_icon_background: "#2D6B6B"
+  adaptive_icon_foreground: "assets/icon/mapix_icon.png"
+
+flutter_native_splash:
+  color: "#FFFFFF"
+  image: "assets/icon/mapix_icon.png"
+  android: true
+  ios: true
+  android_12:
+    color: "#FFFFFF"
+    icon_background_color: "#FFFFFF"
+    image: "assets/icon/mapix_splash.png"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icon/
