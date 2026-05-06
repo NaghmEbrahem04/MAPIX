@@ -7,6 +7,8 @@ import 'profile_page.dart';
 import 'report_page.dart';
 import 'leaderboard_page.dart';
 import 'my_reports_page.dart';
+import 'citizen_missions_page.dart';
+import 'neighborhood_ai_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -513,31 +515,57 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   Widget _buildActionCardsRow() {
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _buildActionCard(
-            'הדיווחים שלי',
-            'צפייה בהיסטוריה',
-            Icons.folder_outlined,
-            AppTheme.secondary,
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MyReportsPage()),
+        Row(
+          children: [
+            Expanded(
+              child: _buildActionCard(
+                'הדיווחים שלי',
+                'צפייה בהיסטוריה',
+                Icons.folder_outlined,
+                AppTheme.secondary,
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MyReportsPage()),
+                ),
+              ),
             ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: _buildActionCard(
+                'לוח מובילים',
+                'צפייה בדירוג',
+                Icons.emoji_events_outlined,
+                AppTheme.accent,
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LeaderboardPage()),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _buildActionCard(
+          'משימות AI לתושב',
+          'אימות מפגעים וקבלת נקודות',
+          Icons.smart_toy_outlined,
+          AppTheme.primary,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CitizenMissionsPage()),
           ),
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: _buildActionCard(
-            'לוח מובילים',
-            'צפייה בדירוג',
-            Icons.emoji_events_outlined,
-            AppTheme.accent,
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const LeaderboardPage()),
-            ),
+        const SizedBox(height: 14),
+        _buildActionCard(
+          'AI שכונתי חכם',
+          'אזורי סיכון ותחזית עומס',
+          Icons.insights_rounded,
+          AppTheme.warning,
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const NeighborhoodAIPage()),
           ),
         ),
       ],

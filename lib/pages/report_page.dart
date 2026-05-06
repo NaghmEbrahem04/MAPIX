@@ -10,6 +10,9 @@ import '../theme/app_theme.dart';
 import '../widgets/premium_components.dart';
 import '../services/ai_category_service.dart';
 import '../services/cv_severity_service.dart';
+import '../services/report_ai_assistant_service.dart';
+import '../services/report_composer_service.dart';
+import '../services/duplicate_report_service.dart';
 import '../widgets/severity_analysis_card.dart';
 
 class ReportPage extends StatefulWidget {
@@ -41,6 +44,17 @@ class _ReportPageState extends State<ReportPage>
   final CVSeverityService _severityService = CVSeverityService();
   SeverityAnalysis? _severityAnalysis;
   bool _isAnalyzingSeverity = false;
+  
+  // AI Report Assistant
+  final ReportAIAssistantService _reportAssistant = const ReportAIAssistantService();
+  ReportAssistantInsight? _assistantInsight;
+  bool _isAnalyzingAssistant = false;
+  
+  // AI Report Composer
+  final ReportComposerService _composer = const ReportComposerService();
+
+  // Duplicate detection (custom on-device scoring + Supabase geo query)
+  final DuplicateReportService _duplicateService = const DuplicateReportService();
 
   final SupabaseClient supabase = Supabase.instance.client;
   final ImagePicker _picker = ImagePicker();
@@ -141,6 +155,7 @@ class _ReportPageState extends State<ReportPage>
           // AI auto-fills priority - user can change if needed
           _priority = analysis.recommendedPriority.apiValue;
         });
+        _runAssistantAnalysis(silent: true);
       }
     } catch (e) {
       if (mounted) {
@@ -165,6 +180,7 @@ class _ReportPageState extends State<ReportPage>
             _selectedCategory = suggestions.first.category.id;
           }
         });
+        _runAssistantAnalysis(silent: true);
         _aiAnimationController.stop();
         _aiAnimationController.reset();
       }
@@ -332,34 +348,369 @@ class _ReportPageState extends State<ReportPage>
     setState(() => _isSubmitting = true);
 
     try {
-      String? imageUrl;
-      if (_imageFile != null) {
-        final ext = _imageFile!.path.split('.').last;
-        final path = "reports/${user.id}/${DateTime.now().millisecondsSinceEpoch}.$ext";
+      final dupes = await _duplicateService.findCandidates(
+        supabase: supabase,
+        latitude: _selectedLocation!.latitude,
+        longitude: _selectedLocation!.longitude,
+        newDescription: _descriptionController.text,
+        newCategoryId: _selectedCategory,
+      );
 
-        await supabase.storage.from('reports').upload(path, _imageFile!);
-        imageUrl = supabase.storage.from('reports').getPublicUrl(path);
+      if (mounted &&
+          _duplicateService.shouldWarnUser(dupes) &&
+          await _confirmSubmitDespiteDuplicates(dupes) != true) {
+        setState(() => _isSubmitting = false);
+        return;
       }
 
-      await supabase.from('reports').insert({
-        'user_id': user.id,
-        'reporter_email': user.email,
-        'description': _descriptionController.text,
-        'priority': _priority,
-        'category': _selectedCategory,
-        'image_url': imageUrl,
-        'latitude': _selectedLocation!.latitude,
-        'longitude': _selectedLocation!.longitude,
-      });
-
-      if (!mounted) return;
-      
-      _showSuccessDialog();
+      await _performReportInsert();
     } catch (e) {
-      _showErrorSnackBar('אירעה שגיאה בשליחת הדיווח');
+      if (mounted) _showErrorSnackBar('אירעה שגיאה בשליחת הדיווח');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<bool?> _confirmSubmitDespiteDuplicates(List<DuplicateReportCandidate> dupes) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Icon(Icons.copy_all_rounded, color: AppTheme.warning),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('ייתכן שכבר דווח')),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'נמצאו דיווחים פתוחים קרובים שנראים דומים. אולי כדאי להצטרף לדיווח קיים במקום לפתוח חדש.',
+                  style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                ...dupes.map((c) {
+                  final preview = (c.description ?? '').trim();
+                  final short = preview.length > 90 ? '${preview.substring(0, 90)}…' : preview;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceElevated,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'דיווח #${c.id}',
+                            style: AppTheme.labelMedium.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            short.isEmpty ? '(ללא תיאור)' : short,
+                            style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${c.distanceMeters.round()} מ׳ • התאמה ${(c.duplicateScore * 100).round()}%',
+                            style: AppTheme.labelSmall.copyWith(color: AppTheme.textTertiary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('ביטול'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('המשך בכל זאת'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _performReportInsert() async {
+    final user = supabase.auth.currentUser;
+    if (user == null || _selectedLocation == null || _priority == null) return;
+
+    String? imageUrl;
+    if (_imageFile != null) {
+      final ext = _imageFile!.path.split('.').last;
+      final path = "reports/${user.id}/${DateTime.now().millisecondsSinceEpoch}.$ext";
+
+      await supabase.storage.from('reports').upload(path, _imageFile!);
+      imageUrl = supabase.storage.from('reports').getPublicUrl(path);
+    }
+
+    await supabase.from('reports').insert({
+      'user_id': user.id,
+      'reporter_email': user.email,
+      'description': _descriptionController.text,
+      'priority': _priority,
+      'category': _selectedCategory,
+      'image_url': imageUrl,
+      'latitude': _selectedLocation!.latitude,
+      'longitude': _selectedLocation!.longitude,
+    });
+
+    if (!mounted) return;
+    _showSuccessDialog();
+  }
+
+  Future<void> _runAssistantAnalysis({bool silent = false}) async {
+    if (_isAnalyzingAssistant) return;
+    setState(() => _isAnalyzingAssistant = true);
+
+    // Small delay to make the analysis state visible to user.
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+
+    final insight = _reportAssistant.analyze(
+      description: _descriptionController.text,
+      hasImage: _imageFile != null,
+      hasLocation: _selectedLocation != null,
+      categoryId: _selectedCategory,
+      priority: _priority,
+      aiSuggestionCount: _aiSuggestions.length,
+      hasSeverityAnalysis: _severityAnalysis != null,
+      address: _address,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _assistantInsight = insight;
+      _isAnalyzingAssistant = false;
+    });
+
+    if (!silent) {
+      final msg = insight.isReadyToSubmit
+          ? 'AI Assistant: הדיווח נראה מוכן לשליחה'
+          : 'AI Assistant: נמצאו שיפורים מומלצים לפני שליחה';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: insight.isReadyToSubmit ? AppTheme.success : AppTheme.warning,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openAssistantPanel() async {
+    await _runAssistantAnalysis(silent: true);
+    if (!mounted || _assistantInsight == null) return;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusXL),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'AI Assistant',
+                  style: AppTheme.headlineMedium,
+                ),
+                const SizedBox(height: 12),
+                _buildAssistantInsightCard(_assistantInsight!),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openComposerPanel() {
+    final draft = _composer.compose(
+      userText: _descriptionController.text,
+      address: _address,
+      categoryId: _selectedCategory,
+      priority: _priority,
+      hasImage: _imageFile != null,
+    );
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppTheme.radiusXL),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF9B6DFF), Color(0xFF00A86B)],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.edit_note_rounded, color: Colors.white),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'AI Report Composer',
+                        style: AppTheme.headlineMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Text(
+                    draft.composedText,
+                    style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                  ),
+                ),
+                if (draft.followUpQuestions.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'שאלות השלמה מומלצות:',
+                    style: AppTheme.titleMedium.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  ...draft.followUpQuestions.map(
+                    (q) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 5),
+                            child: Icon(Icons.help_outline_rounded, size: 18, color: AppTheme.primary),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              q,
+                              style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.textMedium,
+                          side: const BorderSide(color: AppTheme.border),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('סגור'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          setState(() => _descriptionController.text = draft.composedText);
+                          Navigator.pop(context);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('החל על התיאור'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _showSuccessDialog() {
@@ -786,14 +1137,51 @@ class _ReportPageState extends State<ReportPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'ספרו לנו עוד',
-            style: AppTheme.headlineMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'פרטים נוספים יעזרו לנו לטפל במפגע מהר יותר',
-            style: AppTheme.bodySmall,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ספרו לנו עוד',
+                      style: AppTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'פרטים נוספים יעזרו לנו לטפל במפגע מהר יותר',
+                      style: AppTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              GestureDetector(
+                onTap: _openAssistantPanel,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF9B6DFF), Color(0xFF00A86B)],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF9B6DFF).withOpacity(0.28),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
           
@@ -1035,13 +1423,38 @@ class _ReportPageState extends State<ReportPage>
           ),
           const SizedBox(height: 28),
           
-          // Description
-          PremiumTextField(
-            controller: _descriptionController,
-            label: 'תיאור המפגע',
-            hint: 'למשל: בור בכביש, תאורה לא פועלת...',
-            prefixIcon: Icons.description_outlined,
-            maxLines: 4,
+          // Description + Composer button
+          Row(
+            children: [
+              Expanded(
+                child: PremiumTextField(
+                  controller: _descriptionController,
+                  label: 'תיאור המפגע',
+                  hint: 'למשל: בור בכביש, תאורה לא פועלת...',
+                  prefixIcon: Icons.description_outlined,
+                  maxLines: 4,
+                ),
+              ),
+              const SizedBox(width: 12),
+              GestureDetector(
+                onTap: _openComposerPanel,
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.border),
+                    boxShadow: AppTheme.shadowSM,
+                  ),
+                  child: const Icon(
+                    Icons.edit_rounded,
+                    color: Color(0xFF9B6DFF),
+                    size: 22,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 28),
           
@@ -1050,6 +1463,133 @@ class _ReportPageState extends State<ReportPage>
             icon: Icons.arrow_forward_rounded,
             isAccent: true,
             onPressed: _priority != null ? _nextStep : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAssistantInsightCard(ReportAssistantInsight insight) {
+    final scoreColor = insight.qualityScore >= 80
+        ? AppTheme.success
+        : insight.qualityScore >= 60
+            ? AppTheme.warning
+            : AppTheme.error;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: scoreColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'ציון איכות: ${insight.qualityScore}/100',
+                  style: AppTheme.labelMedium.copyWith(
+                    color: scoreColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'ביטחון: ${(insight.confidence * 100).toStringAsFixed(0)}%',
+                  textAlign: TextAlign.end,
+                  style: AppTheme.labelSmall.copyWith(color: AppTheme.textTertiary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            insight.shortSummary,
+            style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _buildAssistantPill(
+                icon: insight.isReadyToSubmit ? Icons.check_circle : Icons.pending_actions,
+                text: insight.isReadyToSubmit ? 'מוכן לשליחה' : 'דורש שיפור',
+                color: insight.isReadyToSubmit ? AppTheme.success : AppTheme.warning,
+              ),
+              _buildAssistantPill(
+                icon: Icons.schedule_rounded,
+                text: 'ETA: ${insight.estimatedResolutionHours} שעות',
+                color: AppTheme.info,
+              ),
+            ],
+          ),
+          if (insight.improvements.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'שיפורים מומלצים:',
+              style: AppTheme.labelMedium.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            ...insight.improvements.take(3).map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 5),
+                      child: Icon(Icons.fiber_manual_record, size: 8, color: AppTheme.warning),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        item,
+                        style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAssistantPill({
+    required IconData icon,
+    required String text,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: AppTheme.labelSmall.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ],
       ),

@@ -655,6 +655,66 @@ class _RoutePlannerPageState extends State<RoutePlannerPage>
                             ),
                           ],
                         ),
+                        
+                        // Selected summary (makes it clear what was chosen)
+                        if (_selectedReports.isNotEmpty) ...[
+                          SizedBox(height: 14),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'נבחרו (${_selectedReports.length}):',
+                              style: AppTheme.labelMedium.copyWith(
+                                color: AppTheme.textDark,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              ..._selectedReports
+                                  .take(5)
+                                  .map(
+                                    (r) => Chip(
+                                      backgroundColor: AppTheme.primarySoft,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(999),
+                                        side: BorderSide(
+                                          color: AppTheme.primary.withOpacity(0.35),
+                                        ),
+                                      ),
+                                      labelPadding:
+                                          const EdgeInsets.symmetric(horizontal: 10),
+                                      label: Text(
+                                        r.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTheme.labelSmall.copyWith(
+                                          color: AppTheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              if (_selectedReports.length > 5)
+                                Chip(
+                                  backgroundColor: Colors.grey.withOpacity(0.12),
+                                  labelPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  label: Text(
+                                    '+${_selectedReports.length - 5} עוד',
+                                    style: AppTheme.labelSmall.copyWith(
+                                      color: AppTheme.textMedium,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
